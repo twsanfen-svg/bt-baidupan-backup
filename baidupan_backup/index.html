@@ -1,0 +1,477 @@
+<style>
+    #bpb-wrap { padding: 15px 20px; font-size: 13px; color: #333; }
+    #bpb-wrap .bpb-card { border: 1px solid #ecedf0; border-radius: 4px; padding: 18px 20px; margin-bottom: 15px; background: #fff; }
+    #bpb-wrap .bpb-card h3 { margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+    #bpb-wrap .bpb-row { display: flex; align-items: center; margin-bottom: 12px; }
+    #bpb-wrap .bpb-row label { width: 130px; color: #666; flex-shrink: 0; }
+    #bpb-wrap .bpb-row .bpb-ctl { flex: 1; }
+    #bpb-wrap input[type=text], #bpb-wrap input[type=password], #bpb-wrap input[type=number], #bpb-wrap textarea {
+        width: 100%; max-width: 460px; padding: 6px 10px; border: 1px solid #dcdee2; border-radius: 4px; box-sizing: border-box; }
+    #bpb-wrap textarea { height: 70px; resize: vertical; font-family: monospace; }
+    #bpb-wrap .bpb-tip { color: #999; font-size: 12px; margin-top: 4px; }
+    #bpb-wrap .btn { display: inline-block; padding: 6px 16px; border-radius: 4px; cursor: pointer; border: none; font-size: 13px; }
+    #bpb-wrap .btn-primary { background: #20a53a; color: #fff; }
+    #bpb-wrap .btn-default { background: #f2f3f5; color: #333; border: 1px solid #dcdee2; }
+    #bpb-wrap .btn-danger { background: #ed4014; color: #fff; }
+    #bpb-wrap .btn + .btn { margin-left: 8px; }
+    #bpb-wrap .bpb-badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+    #bpb-wrap .badge-on { background: #e8f7ec; color: #20a53a; }
+    #bpb-wrap .badge-off { background: #fdecec; color: #ed4014; }
+    #bpb-wrap #bpb-log { background: #1e1e1e; color: #cfcfcf; padding: 12px; border-radius: 4px; height: 280px; overflow: auto; white-space: pre-wrap; font-family: monospace; font-size: 12px; }
+    #bpb-wrap .bpb-msg { padding: 8px 12px; border-radius: 4px; margin-bottom: 12px; display: none; }
+    #bpb-wrap .bpb-msg.ok { background: #e8f7ec; color: #20a53a; }
+    #bpb-wrap .bpb-msg.err { background: #fdecec; color: #ed4014; }
+    #bpb-wrap .bpb-auth-box { background: #f7f9fb; border: 1px dashed #c0c4cc; border-radius: 4px; padding: 14px; margin-top: 10px; }
+    #bpb-wrap .bpb-code { font-size: 26px; font-weight: 700; letter-spacing: 4px; color: #ed4014; }
+</style>
+
+<div id="bpb-wrap">
+    <div class="bpb-msg" id="bpb-msg"></div>
+
+    <!-- 授权 -->
+    <div class="bpb-card">
+        <h3>① 百度网盘授权</h3>
+        <div class="bpb-row">
+            <label>AppKey</label>
+            <div class="bpb-ctl"><input type="text" id="bpb-appkey" placeholder="百度网盘开放平台应用的 AppKey"></div>
+        </div>
+        <div class="bpb-row">
+            <label>SecretKey</label>
+            <div class="bpb-ctl"><input type="password" id="bpb-secret" placeholder="SecretKey"></div>
+        </div>
+        <div class="bpb-tip" style="margin: -4px 0 12px 130px;">
+            前往 <a href="https://pan.baidu.com/union/console/createapp" target="_blank">百度网盘开放平台</a> 创建「软件」类应用，
+            获取 AppKey/SecretKey，接口能力需勾选「文件管理」。上传目录须在 <code>/apps/你的应用名/</code> 之下。
+        </div>
+        <div class="bpb-row">
+            <label>授权状态</label>
+            <div class="bpb-ctl">
+                <span id="bpb-authstat" class="bpb-badge badge-off">未授权</span>
+                <span id="bpb-username" style="margin-left:8px;color:#666;"></span>
+            </div>
+        </div>
+        <button class="btn btn-default" onclick="bpbSaveKeys()">保存密钥</button>
+        <button class="btn btn-primary" onclick="bpbStartAuth()">开始授权</button>
+        <button class="btn btn-danger" id="bpb-logout" style="display:none;" onclick="bpbLogout()">解除授权</button>
+
+        <div class="bpb-auth-box" id="bpb-authbox" style="display:none;">
+            <p>请在浏览器打开下方链接，输入授权码并确认授权：</p>
+            <p>授权链接：<a id="bpb-authurl" href="#" target="_blank"></a></p>
+            <p>授权码：<span class="bpb-code" id="bpb-usercode"></span></p>
+            <p class="bpb-tip" id="bpb-authhint">等待用户确认授权中...（本框会自动检测）</p>
+        </div>
+    </div>
+
+    <!-- 备份任务（多目录） -->
+    <div class="bpb-card">
+        <h3>② 备份任务（可添加多组目录）</h3>
+        <table id="bpb-tasks" style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+                <tr style="background:#f7f9fb;text-align:left;">
+                    <th style="padding:8px;">本地目录</th>
+                    <th style="padding:8px;">网盘目录</th>
+                    <th style="padding:8px;width:56px;text-align:center;">归档</th>
+                    <th style="padding:8px;width:76px;">周期</th>
+                    <th style="padding:8px;width:80px;">保留份数</th>
+                    <th style="padding:8px;width:56px;text-align:center;">启用</th>
+                    <th style="padding:8px;width:44px;"></th>
+                </tr>
+            </thead>
+            <tbody id="bpb-tasks-body"></tbody>
+        </table>
+        <div class="bpb-tip" style="margin:8px 0 12px;padding:8px 10px;background:#fff8e6;border:1px solid #ffe08a;border-radius:4px;color:#8a6d3b;">
+            <b>推荐关闭「归档」= 增量镜像</b>：网盘只保留一份最新备份，只上传变更文件，<b>永不重复上传</b>，不占额外空间。<br>
+            开启「归档」则每个周期（按天 <code>2026-07-22</code> / 按月 <code>2026-07</code>）都生成一份<b>完整</b>快照，可回滚到某天/某月；
+            但<b>未变更的文件也会被重新上传</b>（百度第三方应用秒传不可靠），会明显占用网盘空间与上传带宽，仅在确需历史快照时开启。
+            开启后只保留最近「保留份数」份，更旧的自动清理。
+        </div>
+        <button class="btn btn-default" onclick="bpbAddTask()">+ 添加任务</button>
+        <button class="btn btn-primary" onclick="bpbSaveTasks()">保存任务</button>
+    </div>
+
+    <!-- 通用设置 -->
+    <div class="bpb-card">
+        <h3>通用设置</h3>
+        <div class="bpb-row">
+            <label>同步间隔(分钟)</label>
+            <div class="bpb-ctl"><input type="number" id="bpb-interval" min="5" value="30" style="max-width:120px;"></div>
+        </div>
+        <div class="bpb-row">
+            <label>失败重试</label>
+            <div class="bpb-ctl">
+                单文件 <input type="number" id="bpb-retry-times" min="0" value="3" style="max-width:70px;"> 次，
+                整体 <input type="number" id="bpb-run-retries" min="0" value="1" style="max-width:70px;"> 次
+            </div>
+        </div>
+        <div class="bpb-row" style="align-items:flex-start;">
+            <label>排除规则</label>
+            <div class="bpb-ctl">
+                <textarea id="bpb-exclude" placeholder="每行一条，支持通配符，如 *.log 或 cache/*"></textarea>
+                <div class="bpb-tip">匹配相对路径或文件名（fnmatch 规则），一行一条。对所有任务生效。</div>
+            </div>
+        </div>
+        <button class="btn btn-primary" onclick="bpbSaveConfig()">保存通用设置</button>
+    </div>
+
+    <!-- 通知设置 -->
+    <div class="bpb-card">
+        <h3>③ 完成通知（可选）</h3>
+        <div class="bpb-row">
+            <label>开启通知</label>
+            <div class="bpb-ctl">
+                <input type="checkbox" id="bpb-notify-enable"> 同步完成后推送通知
+            </div>
+        </div>
+        <div class="bpb-row">
+            <label>通知时机</label>
+            <div class="bpb-ctl">
+                <select id="bpb-notify-on" style="padding:5px 8px;border:1px solid #dcdee2;border-radius:4px;">
+                    <option value="change">有文件变更或失败时</option>
+                    <option value="always">每次同步都通知</option>
+                    <option value="fail">仅失败时</option>
+                </select>
+            </div>
+        </div>
+        <div class="bpb-row">
+            <label>企业微信 Webhook</label>
+            <div class="bpb-ctl"><input type="text" id="bpb-wecom" placeholder="群机器人 Webhook 地址，留空则不启用"></div>
+        </div>
+        <div class="bpb-tip" style="margin:-4px 0 14px 130px;">
+            企业微信群 → 群设置 → 群机器人 → 添加，复制 Webhook 地址。
+        </div>
+
+        <div class="bpb-row">
+            <label>邮件通知</label>
+            <div class="bpb-ctl"><input type="checkbox" id="bpb-smtp-enable"> 启用 SMTP 邮件</div>
+        </div>
+        <div class="bpb-row">
+            <label>SMTP 服务器</label>
+            <div class="bpb-ctl"><input type="text" id="bpb-smtp-host" placeholder="如 smtp.qq.com" style="max-width:260px;"></div>
+        </div>
+        <div class="bpb-row">
+            <label>端口 / 加密</label>
+            <div class="bpb-ctl">
+                <input type="number" id="bpb-smtp-port" value="465" style="max-width:100px;">
+                <label style="width:auto;margin-left:14px;"><input type="checkbox" id="bpb-smtp-ssl" checked> SSL（465），取消勾选则用 STARTTLS（587）</label>
+            </div>
+        </div>
+        <div class="bpb-row">
+            <label>发件邮箱</label>
+            <div class="bpb-ctl"><input type="text" id="bpb-smtp-user" placeholder="发件账号，如 xxx@qq.com" style="max-width:260px;"></div>
+        </div>
+        <div class="bpb-row">
+            <label>授权码/密码</label>
+            <div class="bpb-ctl"><input type="password" id="bpb-smtp-pass" placeholder="邮箱 SMTP 授权码" style="max-width:260px;"></div>
+        </div>
+        <div class="bpb-row">
+            <label>收件人</label>
+            <div class="bpb-ctl"><input type="text" id="bpb-smtp-to" placeholder="多个用逗号分隔，留空则发给发件邮箱本身" style="max-width:260px;"></div>
+        </div>
+        <button class="btn btn-primary" onclick="bpbSaveNotify()">保存通知设置</button>
+        <button class="btn btn-default" onclick="bpbTestNotify()">发送测试通知</button>
+    </div>
+
+    <!-- 运行控制 -->
+    <div class="bpb-card">
+        <h3>④ 运行与状态</h3>
+        <div class="bpb-row">
+            <label>定时同步</label>
+            <div class="bpb-ctl">
+                <span id="bpb-cronstat" class="bpb-badge badge-off">已关闭</span>
+                <button class="btn btn-default" id="bpb-crontoggle" style="margin-left:10px;" onclick="bpbToggleCron()">开启</button>
+            </div>
+        </div>
+        <div class="bpb-row"><label>备份任务</label><div class="bpb-ctl" id="bpb-taskstat">—</div></div>
+        <div class="bpb-row"><label>上次同步</label><div class="bpb-ctl" id="bpb-lastsync">—</div></div>
+        <div class="bpb-row"><label>上次结果</label><div class="bpb-ctl" id="bpb-lastresult">—</div></div>
+        <div class="bpb-row"><label>网盘容量</label><div class="bpb-ctl" id="bpb-quota">—</div></div>
+        <div style="margin-top:6px;">
+            <button class="btn btn-primary" onclick="bpbSyncNow()">立即同步</button>
+            <button class="btn btn-default" onclick="bpbLoadLog()">刷新日志</button>
+            <button class="btn btn-default" onclick="bpbClearManifest()">重置同步清单</button>
+        </div>
+    </div>
+
+    <!-- 日志 -->
+    <div class="bpb-card">
+        <h3>同步日志</h3>
+        <div id="bpb-log">加载中...</div>
+    </div>
+
+    <div style="text-align:right;padding:6px 0 4px;">
+        <button class="btn btn-default" onclick="bpbClose()">关闭</button>
+    </div>
+</div>
+
+<!-- 右上角关闭 -->
+<span id="bpb-close-x" onclick="bpbClose()" title="关闭"
+    style="position:absolute;top:10px;right:14px;width:26px;height:26px;line-height:24px;
+    text-align:center;border-radius:50%;cursor:pointer;color:#999;font-size:18px;
+    background:#f2f3f5;z-index:9;">✕</span>
+
+<script>
+(function () {
+    var API = '/plugin?action=a&name=baidupan_backup&s=';
+    var authTimer = null;
+
+    // 关闭插件设置弹层：兼容 iframe 弹层与同窗口弹层
+    window.bpbClose = function () {
+        try {
+            // 1) 内容在 iframe 里：用父窗口 layer 关掉本层
+            if (window.parent && window.parent !== window && window.parent.layer) {
+                var idx = window.parent.layer.getFrameIndex && window.parent.layer.getFrameIndex(window.name);
+                if (idx !== undefined && idx !== null && idx !== -1) {
+                    window.parent.layer.close(idx);
+                    return;
+                }
+                window.parent.layer.closeAll();
+                return;
+            }
+            // 2) 内容在同一窗口：直接关闭所有弹层
+            if (window.layer) { window.layer.closeAll(); return; }
+        } catch (e) { /* ignore */ }
+        // 3) 兜底：移除自身节点
+        try { $('#bpb-wrap').closest('.layui-layer').remove(); } catch (e) {}
+    };
+
+    function post(method, data, cb) {
+        $.post(API + method, data || {}, function (res) {
+            if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e) {} }
+            cb && cb(res);
+        }, 'json').fail(function () { showMsg('请求失败，请检查面板连接', false); });
+    }
+    function showMsg(msg, ok) {
+        var $m = $('#bpb-msg');
+        $m.text(msg).removeClass('ok err').addClass(ok ? 'ok' : 'err').show();
+        clearTimeout($m.data('t'));
+        $m.data('t', setTimeout(function () { $m.fadeOut(); }, 4000));
+    }
+    function fmtSize(n) {
+        if (!n) return '0';
+        var u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'], i = 0;
+        while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+        return n.toFixed(1) + u[i];
+    }
+    function fmtTime(ts) {
+        if (!ts) return '从未';
+        var d = new Date(ts * 1000);
+        return d.toLocaleString();
+    }
+
+    window.bpbSaveKeys = function () {
+        post('save_config', {
+            app_key: $('#bpb-appkey').val(),
+            secret_key: $('#bpb-secret').val()
+        }, function (r) { showMsg(r.msg, r.status); });
+    };
+
+    window.bpbSaveConfig = function () {
+        post('save_config', {
+            interval: $('#bpb-interval').val(),
+            retry_times: $('#bpb-retry-times').val(),
+            run_retries: $('#bpb-run-retries').val(),
+            exclude: $('#bpb-exclude').val()
+        }, function (r) { showMsg(r.msg, r.status); });
+    };
+
+    // ---- 备份任务表格 ----
+    function taskRow(t) {
+        t = t || {};
+        var tr = $('<tr style="border-top:1px solid #ecedf0;">');
+        tr.data('id', t.id || '');
+        tr.append('<td style="padding:6px;"><input class="t-local" type="text" value="' + (t.local_dir || '') + '" placeholder="/www/wwwroot/xxx" style="width:100%;max-width:none;padding:5px 8px;border:1px solid #dcdee2;border-radius:4px;"></td>');
+        tr.append('<td style="padding:6px;"><input class="t-remote" type="text" value="' + (t.remote_dir || '/apps/宝塔备份') + '" placeholder="/apps/应用名/xxx" style="width:100%;max-width:none;padding:5px 8px;border:1px solid #dcdee2;border-radius:4px;"></td>');
+        tr.append('<td style="padding:6px;text-align:center;"><input class="t-archive" type="checkbox" ' + (t.archive ? 'checked' : '') + '></td>');
+        var cyc = (t.archive_cycle === 'month') ? 'month' : 'day';
+        tr.append('<td style="padding:6px;"><select class="t-cycle" style="padding:5px 4px;border:1px solid #dcdee2;border-radius:4px;">'
+            + '<option value="day"' + (cyc === 'day' ? ' selected' : '') + '>按天</option>'
+            + '<option value="month"' + (cyc === 'month' ? ' selected' : '') + '>按月</option></select></td>');
+        tr.append('<td style="padding:6px;"><input class="t-keep" type="number" min="0" value="' + (t.keep_days != null ? t.keep_days : 7) + '" style="width:64px;padding:5px 6px;border:1px solid #dcdee2;border-radius:4px;"></td>');
+        tr.append('<td style="padding:6px;text-align:center;"><input class="t-enable" type="checkbox" ' + (t.enable === false ? '' : 'checked') + '></td>');
+        var del = $('<td style="padding:6px;text-align:center;"><span style="color:#ed4014;cursor:pointer;">✕</span></td>');
+        del.find('span').on('click', function () { tr.remove(); });
+        tr.append(del);
+        return tr;
+    }
+    window.bpbAddTask = function () { $('#bpb-tasks-body').append(taskRow({})); };
+
+    window.bpbSaveTasks = function () {
+        var tasks = [];
+        $('#bpb-tasks-body tr').each(function () {
+            var $r = $(this);
+            var local = $r.find('.t-local').val().trim();
+            if (!local) return;
+            tasks.push({
+                id: $r.data('id') || '',
+                local_dir: local,
+                remote_dir: $r.find('.t-remote').val().trim(),
+                archive: $r.find('.t-archive').prop('checked'),
+                archive_cycle: $r.find('.t-cycle').val(),
+                keep_days: parseInt($r.find('.t-keep').val() || '7', 10),
+                enable: $r.find('.t-enable').prop('checked')
+            });
+        });
+        post('save_tasks', { tasks: JSON.stringify(tasks) }, function (r) {
+            showMsg(r.msg, r.status);
+            if (r.status) loadConfig();
+        });
+    };
+
+    window.bpbStartAuth = function () {
+        // 先保存密钥再申请设备码
+        post('save_config', {
+            app_key: $('#bpb-appkey').val(),
+            secret_key: $('#bpb-secret').val()
+        }, function () {
+            post('get_device_code', {}, function (r) {
+                if (!r.status) { showMsg(r.msg, false); return; }
+                var d = r.data;
+                $('#bpb-authbox').show();
+                $('#bpb-authurl').text(d.verification_url).attr('href', d.verification_url);
+                $('#bpb-usercode').text(d.user_code);
+                startPolling(d.interval || 5);
+            });
+        });
+    };
+
+    function startPolling(interval) {
+        clearInterval(authTimer);
+        authTimer = setInterval(function () {
+            post('check_authorize', {}, function (r) {
+                if (!r.status) {
+                    clearInterval(authTimer);
+                    $('#bpb-authhint').text(r.msg);
+                    showMsg(r.msg, false);
+                    return;
+                }
+                if (r.data && r.data.authorized) {
+                    clearInterval(authTimer);
+                    $('#bpb-authbox').hide();
+                    showMsg('授权成功', true);
+                    loadStatus();
+                }
+            });
+        }, Math.max(3, interval) * 1000);
+    }
+
+    window.bpbLogout = function () {
+        post('logout', {}, function (r) { showMsg(r.msg, r.status); loadStatus(); });
+    };
+
+    window.bpbSyncNow = function () {
+        post('sync_now', {}, function (r) {
+            showMsg(r.msg, r.status);
+            setTimeout(bpbLoadLog, 1500);
+        });
+    };
+
+    window.bpbToggleCron = function () {
+        var on = $('#bpb-crontoggle').text() === '开启';
+        post('set_cron', { enable: on ? 1 : 0 }, function (r) {
+            showMsg(r.msg, r.status); loadStatus();
+        });
+    };
+
+    window.bpbClearManifest = function () {
+        post('clear_manifest', {}, function (r) { showMsg(r.msg, r.status); });
+    };
+
+    window.bpbSaveNotify = function () {
+        post('save_config', {
+            notify_enable: $('#bpb-notify-enable').prop('checked') ? 1 : 0,
+            notify_on: $('#bpb-notify-on').val(),
+            wecom_webhook: $('#bpb-wecom').val(),
+            smtp_enable: $('#bpb-smtp-enable').prop('checked') ? 1 : 0,
+            smtp_host: $('#bpb-smtp-host').val(),
+            smtp_port: $('#bpb-smtp-port').val(),
+            smtp_ssl: $('#bpb-smtp-ssl').prop('checked') ? 1 : 0,
+            smtp_user: $('#bpb-smtp-user').val(),
+            smtp_pass: $('#bpb-smtp-pass').val(),
+            smtp_to: $('#bpb-smtp-to').val()
+        }, function (r) { showMsg(r.msg, r.status); });
+    };
+
+    window.bpbTestNotify = function () {
+        bpbSaveNotify();
+        setTimeout(function () {
+            post('test_notify', {}, function (r) { showMsg(r.msg, r.status); });
+        }, 600);
+    };
+
+    window.bpbLoadLog = function () {
+        post('get_log', { lines: 300 }, function (r) {
+            if (r.status) {
+                var $l = $('#bpb-log');
+                $l.text(r.data.log || '（暂无日志）');
+                $l.scrollTop($l[0].scrollHeight);
+            }
+        });
+    };
+
+    function loadConfig() {
+        post('get_config', {}, function (r) {
+            if (!r.status) return;
+            var c = r.data;
+            $('#bpb-appkey').val(c.app_key || '');
+            $('#bpb-secret').val(c.secret_key ? '******' : '');
+            $('#bpb-interval').val(c.interval || 30);
+            $('#bpb-retry-times').val(c.retry_times != null ? c.retry_times : 3);
+            $('#bpb-run-retries').val(c.run_retries != null ? c.run_retries : 1);
+            $('#bpb-exclude').val((c.exclude || []).join('\n'));
+            // 任务表格
+            var $body = $('#bpb-tasks-body').empty();
+            var tasks = c.tasks || [];
+            if (!tasks.length) tasks = [{}];
+            tasks.forEach(function (t) { $body.append(taskRow(t)); });
+            // 通知设置
+            $('#bpb-notify-enable').prop('checked', !!c.notify_enable);
+            $('#bpb-notify-on').val(c.notify_on || 'change');
+            $('#bpb-wecom').val(c.wecom_webhook || '');
+            $('#bpb-smtp-enable').prop('checked', !!c.smtp_enable);
+            $('#bpb-smtp-host').val(c.smtp_host || '');
+            $('#bpb-smtp-port').val(c.smtp_port || 465);
+            $('#bpb-smtp-ssl').prop('checked', c.smtp_ssl !== false);
+            $('#bpb-smtp-user').val(c.smtp_user || '');
+            $('#bpb-smtp-pass').val(c.smtp_pass ? '******' : '');
+            $('#bpb-smtp-to').val(c.smtp_to || '');
+        });
+    }
+
+    function loadStatus() {
+        post('get_status', {}, function (r) {
+            if (!r.status) return;
+            var s = r.data;
+            if (s.authorized) {
+                $('#bpb-authstat').removeClass('badge-off').addClass('badge-on').text('已授权');
+                $('#bpb-username').text(s.user_name ? '（' + s.user_name + '）' : '');
+                $('#bpb-logout').show();
+            } else {
+                $('#bpb-authstat').removeClass('badge-on').addClass('badge-off').text('未授权');
+                $('#bpb-username').text('');
+                $('#bpb-logout').hide();
+            }
+            if (s.cron_enable) {
+                $('#bpb-cronstat').removeClass('badge-off').addClass('badge-on').text('已开启');
+                $('#bpb-crontoggle').text('关闭');
+            } else {
+                $('#bpb-cronstat').removeClass('badge-on').addClass('badge-off').text('已关闭');
+                $('#bpb-crontoggle').text('开启');
+            }
+            $('#bpb-taskstat').text('共 ' + (s.task_count || 0) + ' 个，启用 ' + (s.task_enabled || 0) + ' 个');
+            $('#bpb-lastsync').text(fmtTime(s.last_sync) + (s.running ? '  （同步中…）' : ''));
+            $('#bpb-lastresult').text(s.last_result || '—');
+            if (s.quota && s.quota.total) {
+                $('#bpb-quota').text('已用 ' + fmtSize(s.quota.used) + ' / 总 ' + fmtSize(s.quota.total));
+            } else {
+                $('#bpb-quota').text('—');
+            }
+        });
+    }
+
+    // 初始化
+    loadConfig();
+    loadStatus();
+    bpbLoadLog();
+    setInterval(loadStatus, 15000);
+})();
+</script>

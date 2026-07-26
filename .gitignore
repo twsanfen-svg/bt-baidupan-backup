@@ -1,0 +1,19 @@
+# 百度开放平台真实密钥，绝不入库
+api.txt
+
+# 网盘目录截图，含站点清单
+1.png
+
+# 打包产物
+*.zip
+
+# 插件运行时数据：授权 token、同步清单、日志
+baidupan_backup/data/
+baidupan_backup/logs/
+
+# 开发交接文档（内部）
+HANDOFF.md
+
+# Python
+__pycache__/
+*.py[cod]

@@ -1,0 +1,4 @@
+# 插件跑在 Linux 服务器上，仓库与检出一律用 LF，
+# 免得在 Windows 上 clone 后 install.sh 带 CRLF 传上去报 "bash: \r: command not found"
+* text=auto eol=lf
+*.png binary

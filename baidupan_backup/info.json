@@ -1,0 +1,20 @@
+{
+    "title": "百度网盘同步备份",
+    "name": "baidupan_backup",
+    "tip": "soft",
+    "type": "第三方软件",
+    "ps": "自动将服务器指定目录增量同步（备份）到百度网盘，基于官方开放平台 OAuth。",
+    "versions": "1.1.0",
+    "shell": "install.sh",
+    "checks": "server/panel/plugin/baidupan_backup",
+    "path": "false",
+    "author": "custom",
+    "home": "https://pan.baidu.com/union",
+    "date": "2026-07-26",
+    "pid": "5",
+    "display": 1,
+    "coexist": "0",
+    "min_version": "7.7.0",
+    "opt": "baidupan_backup",
+    "s_type": "备份"
+}
