@@ -52,3 +52,7 @@ cd /www/server/panel/plugin/baidupan_backup && bash install.sh install
 - 归档模式每份快照各占一份网盘空间，这个省不掉；只想留一份最新备份就用增量镜像。
 - 百度第三方应用的**秒传命中率很低**，代码里不依赖它，跨路径搬运一律用服务端复制。
 - 卸载保留 `data/` 目录（含授权与清单），需要彻底清除请手动删插件目录。
+
+## 许可证
+
+[MIT](LICENSE)
