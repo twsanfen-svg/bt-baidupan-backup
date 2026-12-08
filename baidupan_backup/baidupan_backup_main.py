@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import store
 import baidu_api
+import restore_pull
 
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 CRON_FILE = "/etc/cron.d/baidupan_backup"
@@ -299,6 +300,28 @@ class baidupan_backup_main:
         except Exception as e:
             return _err("启动同步失败：%s" % e)
         return _ok(msg="同步任务已在后台启动")
+
+    def list_pull_snapshots(self, get):
+        try:
+            return _ok({'snapshots': restore_pull.list_snapshots(store.load_config())})
+        except restore_pull.PullError as error:
+            return _err(str(error))
+        except Exception:
+            return _err('无法读取网盘快照，请检查授权和网络。')
+
+    def start_pull_snapshot(self, get):
+        try:
+            restore_pull.start(store.load_config(), _g(get, 'snapshot', ''),
+                               _g(get, 'selection', 'all'), _bt_python())
+            return _ok(msg='已开始拉取，请等待 SHA-256 校验完成。')
+        except restore_pull.PullError as error:
+            return _err(str(error))
+        except Exception:
+            return _err('无法启动拉取，请检查本地目录和空间。')
+
+    def get_pull_status(self, get):
+        return _ok(restore_pull.status())
+
 
     def get_log(self, get):
         """返回同步日志末尾若干行。"""

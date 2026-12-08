@@ -4,7 +4,7 @@
     "tip": "soft",
     "type": "第三方软件",
     "ps": "自动将服务器指定目录增量同步（备份）到百度网盘，基于官方开放平台 OAuth。",
-    "versions": "1.1.0",
+    "versions": "1.2.0",
     "shell": "install.sh",
     "checks": "server/panel/plugin/baidupan_backup",
     "path": "false",

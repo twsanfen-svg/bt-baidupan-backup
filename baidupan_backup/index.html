@@ -5,9 +5,19 @@
     #bpb-wrap .bpb-row { display: flex; align-items: center; margin-bottom: 12px; }
     #bpb-wrap .bpb-row label { width: 130px; color: #666; flex-shrink: 0; }
     #bpb-wrap .bpb-row .bpb-ctl { flex: 1; }
-    #bpb-wrap input[type=text], #bpb-wrap input[type=password], #bpb-wrap input[type=number], #bpb-wrap textarea {
-        width: 100%; max-width: 460px; padding: 6px 10px; border: 1px solid #dcdee2; border-radius: 4px; box-sizing: border-box; }
-    #bpb-wrap textarea { height: 70px; resize: vertical; font-family: monospace; }
+    #bpb-wrap :is(input[type=text], input[type=password], input[type=number], select, textarea) {
+        box-sizing: border-box; padding: 6px 10px;
+        border: 1px solid #dcdee2; border-radius: 4px; background-color: #fff;
+        color: #333; font: inherit; line-height: 18px;
+    }
+    #bpb-wrap :is(input[type=text], input[type=password], input[type=number], select) { height: 32px; }
+    #bpb-wrap :is(input[type=text], input[type=password], input[type=number], textarea) { width: 100%; max-width: 460px; }
+    #bpb-wrap :is(input[type=text], input[type=password], input[type=number], select, textarea):focus {
+        border-color: #167c31; outline: 2px solid #d3ead9; outline-offset: 1px;
+    }
+    #bpb-wrap textarea { height: 70px; min-height: 32px; resize: vertical; font-family: monospace; }
+    #bpb-wrap #bpb-tasks :is(.t-local, .t-remote) { max-width: none; }
+    #bpb-wrap #bpb-tasks .t-keep { width: 64px; }
     #bpb-wrap .bpb-tip { color: #999; font-size: 12px; margin-top: 4px; }
     #bpb-wrap .btn { display: inline-block; padding: 6px 16px; border-radius: 4px; cursor: pointer; border: none; font-size: 13px; }
     #bpb-wrap .btn-primary { background: #20a53a; color: #fff; }
@@ -23,6 +33,13 @@
     #bpb-wrap .bpb-msg.err { background: #fdecec; color: #ed4014; }
     #bpb-wrap .bpb-auth-box { background: #f7f9fb; border: 1px dashed #c0c4cc; border-radius: 4px; padding: 14px; margin-top: 10px; }
     #bpb-wrap .bpb-code { font-size: 26px; font-weight: 700; letter-spacing: 4px; color: #ed4014; }
+    #bpb-wrap .bpb-pull .bpb-ctl { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+    #bpb-wrap .bpb-pull select { max-width: 100%; }
+    #bpb-wrap .bpb-pull .btn:disabled { opacity: .55; cursor: default; }
+    #bpb-pull-status { overflow-wrap: anywhere; }
+    @media (max-width: 480px) {
+        #bpb-wrap .bpb-pull .bpb-row { flex-direction: column; align-items: stretch; gap: 6px; }
+    }
 </style>
 
 <div id="bpb-wrap">
@@ -125,7 +142,7 @@
         <div class="bpb-row">
             <label>通知时机</label>
             <div class="bpb-ctl">
-                <select id="bpb-notify-on" style="padding:5px 8px;border:1px solid #dcdee2;border-radius:4px;">
+                <select id="bpb-notify-on">
                     <option value="change">有文件变更或失败时</option>
                     <option value="always">每次同步都通知</option>
                     <option value="fail">仅失败时</option>
@@ -192,6 +209,30 @@
         </div>
     </div>
 
+    <!-- 历史备份拉取 -->
+    <div class="bpb-card bpb-pull">
+        <h3>⑤ 拉取历史备份</h3>
+        <div class="bpb-row">
+            <label for="bpb-pull-snapshot">备份日期</label>
+            <div class="bpb-ctl">
+                <select id="bpb-pull-snapshot"><option value="">请先读取可用快照</option></select>
+                <button type="button" class="btn btn-default" id="bpb-pull-list">读取列表</button>
+            </div>
+        </div>
+        <div class="bpb-row">
+            <label for="bpb-pull-selection">下载范围</label>
+            <div class="bpb-ctl">
+                <select id="bpb-pull-selection">
+                    <option value="all">网站和数据库</option>
+                    <option value="website">仅网站文件</option>
+                    <option value="database">仅数据库</option>
+                </select>
+                <button type="button" class="btn btn-primary" id="bpb-pull-start" disabled>拉取到服务器</button>
+            </div>
+        </div>
+        <div id="bpb-pull-status" role="status" aria-live="polite">加密包将保存到服务器的独立恢复目录。</div>
+    </div>
+
     <!-- 日志 -->
     <div class="bpb-card">
         <h3>同步日志</h3>
@@ -216,6 +257,7 @@
 
     // 关闭插件设置弹层：兼容 iframe 弹层与同窗口弹层
     window.bpbClose = function () {
+        clearTimeout(pullTimer);
         try {
             // 1) 内容在 iframe 里：用父窗口 layer 关掉本层
             if (window.parent && window.parent !== window && window.parent.layer) {
@@ -234,11 +276,14 @@
         try { $('#bpb-wrap').closest('.layui-layer').remove(); } catch (e) {}
     };
 
-    function post(method, data, cb) {
+    function post(method, data, cb, onError) {
         $.post(API + method, data || {}, function (res) {
             if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e) {} }
             cb && cb(res);
-        }, 'json').fail(function () { showMsg('请求失败，请检查面板连接', false); });
+        }, 'json').fail(function () {
+            showMsg('请求失败，请检查面板连接', false);
+            if (onError) onError();
+        });
     }
     function showMsg(msg, ok) {
         var $m = $('#bpb-msg');
@@ -279,14 +324,14 @@
         t = t || {};
         var tr = $('<tr style="border-top:1px solid #ecedf0;">');
         tr.data('id', t.id || '');
-        tr.append('<td style="padding:6px;"><input class="t-local" type="text" value="' + (t.local_dir || '') + '" placeholder="/www/wwwroot/xxx" style="width:100%;max-width:none;padding:5px 8px;border:1px solid #dcdee2;border-radius:4px;"></td>');
-        tr.append('<td style="padding:6px;"><input class="t-remote" type="text" value="' + (t.remote_dir || '/apps/宝塔备份') + '" placeholder="/apps/应用名/xxx" style="width:100%;max-width:none;padding:5px 8px;border:1px solid #dcdee2;border-radius:4px;"></td>');
+        tr.append('<td style="padding:6px;"><input class="t-local" type="text" value="' + (t.local_dir || '') + '" placeholder="/www/wwwroot/xxx"></td>');
+        tr.append('<td style="padding:6px;"><input class="t-remote" type="text" value="' + (t.remote_dir || '/apps/宝塔备份') + '" placeholder="/apps/应用名/xxx"></td>');
         tr.append('<td style="padding:6px;text-align:center;"><input class="t-archive" type="checkbox" ' + (t.archive ? 'checked' : '') + '></td>');
         var cyc = (t.archive_cycle === 'month') ? 'month' : 'day';
-        tr.append('<td style="padding:6px;"><select class="t-cycle" style="padding:5px 4px;border:1px solid #dcdee2;border-radius:4px;">'
+        tr.append('<td style="padding:6px;"><select class="t-cycle">'
             + '<option value="day"' + (cyc === 'day' ? ' selected' : '') + '>按天</option>'
             + '<option value="month"' + (cyc === 'month' ? ' selected' : '') + '>按月</option></select></td>');
-        tr.append('<td style="padding:6px;"><input class="t-keep" type="number" min="0" value="' + (t.keep_days != null ? t.keep_days : 7) + '" style="width:64px;padding:5px 6px;border:1px solid #dcdee2;border-radius:4px;"></td>');
+        tr.append('<td style="padding:6px;"><input class="t-keep" type="number" min="0" value="' + (t.keep_days != null ? t.keep_days : 7) + '"></td>');
         tr.append('<td style="padding:6px;text-align:center;"><input class="t-enable" type="checkbox" ' + (t.enable === false ? '' : 'checked') + '></td>');
         var del = $('<td style="padding:6px;text-align:center;"><span style="color:#ed4014;cursor:pointer;">✕</span></td>');
         del.find('span').on('click', function () { tr.remove(); });
@@ -468,10 +513,87 @@
         });
     }
 
+    var pullTimer = null;
+    var pullRunning = false;
+
+    function setPullButtons() {
+        $('#bpb-pull-start').prop('disabled', pullRunning || !$('#bpb-pull-snapshot').val());
+    }
+
+    function refreshPullStatus() {
+        if (!$('#bpb-pull-status').length) return;
+        post('get_pull_status', {}, function (r) {
+            if (!r.status) {
+                $('#bpb-pull-status').text(r.msg);
+                if (pullRunning) pullTimer = setTimeout(refreshPullStatus, 5000);
+                return;
+            }
+            var state = r.data;
+            pullRunning = state.state === 'running';
+            if (pullRunning) {
+                var progress = state.total ? ' ' + fmtSize(state.received) + ' / ' + fmtSize(state.total) : '';
+                $('#bpb-pull-status').text('正在拉取' + (state.file ? ' ' + state.file : '…') + progress);
+                clearTimeout(pullTimer);
+                pullTimer = setTimeout(refreshPullStatus, 3000);
+            } else if (state.state === 'done' || state.state === 'failed') {
+                $('#bpb-pull-status').text(state.message + (state.path ? ' ' + state.path : ''));
+            }
+            setPullButtons();
+        }, function () {
+            if (pullRunning) pullTimer = setTimeout(refreshPullStatus, 5000);
+        });
+    }
+
+    $('#bpb-pull-list').on('click', function () {
+        var button = $(this).prop('disabled', true);
+        var snapshot = $('#bpb-pull-snapshot');
+        post('list_pull_snapshots', {}, function (r) {
+            button.prop('disabled', false);
+            if (!r.status) {
+                $('#bpb-pull-status').text(r.msg);
+                return;
+            }
+            var options = r.data.snapshots || [];
+            var roots = {};
+            options.forEach(function (item) { roots[item.root] = true; });
+            var multipleRoots = Object.keys(roots).length > 1;
+            snapshot.empty().append($('<option>').val('').text(options.length ? '选择备份日期' : '暂无可用快照'));
+            options.forEach(function (item) {
+                snapshot.append($('<option>').val(item.path).text(item.stamp + (multipleRoots ? ' · ' + item.root : '')));
+            });
+            setPullButtons();
+        }, function () {
+            button.prop('disabled', false);
+        });
+    });
+
+    $('#bpb-pull-snapshot').on('change', setPullButtons);
+    $('#bpb-pull-start').on('click', function () {
+        if (pullRunning || !$('#bpb-pull-snapshot').val()) return;
+        pullRunning = true;
+        setPullButtons();
+        post('start_pull_snapshot', {
+            snapshot: $('#bpb-pull-snapshot').val(),
+            selection: $('#bpb-pull-selection').val()
+        }, function (r) {
+            $('#bpb-pull-status').text(r.msg);
+            if (r.status) refreshPullStatus();
+            else {
+                pullRunning = false;
+                setPullButtons();
+            }
+        }, function () {
+            pullRunning = false;
+            setPullButtons();
+            refreshPullStatus();
+        });
+    });
+
     // 初始化
     loadConfig();
     loadStatus();
     bpbLoadLog();
+    refreshPullStatus();
     setInterval(loadStatus, 15000);
 })();
 </script>
